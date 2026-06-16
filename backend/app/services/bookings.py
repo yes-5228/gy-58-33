@@ -65,6 +65,6 @@ def cancel_booking(booking_id: int) -> Booking:
     canceled = booking.model_copy(update={"status": "canceled"})
     store.bookings[booking_id] = canceled
     slot = store.time_slots.get(booking.slot_id)
-    if slot:
+    if slot and slot.status == "booked":
         store.time_slots[slot.id] = slot.model_copy(update={"status": "available"})
     return canceled

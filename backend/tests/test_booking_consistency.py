@@ -372,3 +372,16 @@ class TestCancelRelease:
         assert store.bookings[b1.id].status == "canceled"
         assert store.bookings[b2.id].status == "pending"
         assert store.time_slots[slot.id].status == "booked"
+
+    def test_cancel_does_not_revert_admin_blocked_slot(self, store):
+        slot = _first_available_slot(store)
+        booking = bookings_svc.create_booking(
+            BookingCreate(slot_id=slot.id, member_id=1, contact_name="张三")
+        )
+        assert store.time_slots[slot.id].status == "booked"
+
+        store.time_slots[slot.id] = slot.model_copy(update={"status": "blocked"})
+
+        canceled = bookings_svc.cancel_booking(booking.id)
+        assert canceled.status == "canceled"
+        assert store.time_slots[slot.id].status == "blocked"
