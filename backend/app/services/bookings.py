@@ -49,6 +49,8 @@ def settle_booking(booking_id: int) -> Booking:
         raise HTTPException(status_code=404, detail="预约不存在")
     if booking.status == "paid":
         return booking
+    if booking.status == "canceled":
+        raise HTTPException(status_code=409, detail="已取消的预约不能结算")
     paid = booking.model_copy(update={"status": "paid"})
     store.bookings[booking_id] = paid
     return paid
@@ -58,6 +60,8 @@ def cancel_booking(booking_id: int) -> Booking:
     booking = store.bookings.get(booking_id)
     if not booking:
         raise HTTPException(status_code=404, detail="预约不存在")
+    if booking.status == "canceled":
+        raise HTTPException(status_code=409, detail="预约已取消，不能重复取消")
     canceled = booking.model_copy(update={"status": "canceled"})
     store.bookings[booking_id] = canceled
     slot = store.time_slots.get(booking.slot_id)

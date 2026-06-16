@@ -214,6 +214,42 @@ class TestDuplicateSettlement:
             bookings_svc.settle_booking(9999)
         assert exc_info.value.status_code == 404
 
+    def test_settle_canceled_booking_rejected(self, store):
+        slot = _first_available_slot(store)
+        booking = bookings_svc.create_booking(
+            BookingCreate(slot_id=slot.id, member_id=1, contact_name="张三")
+        )
+        bookings_svc.cancel_booking(booking.id)
+        assert store.bookings[booking.id].status == "canceled"
+        assert store.time_slots[slot.id].status == "available"
+
+        with pytest.raises(HTTPException) as exc_info:
+            bookings_svc.settle_booking(booking.id)
+        assert exc_info.value.status_code == 409
+
+        assert store.bookings[booking.id].status == "canceled"
+        assert store.time_slots[slot.id].status == "available"
+
+    def test_settle_canceled_booking_after_rebook_protects_new_booking(self, store):
+        slot = _first_available_slot(store)
+        b1 = bookings_svc.create_booking(
+            BookingCreate(slot_id=slot.id, member_id=1, contact_name="张三")
+        )
+        bookings_svc.cancel_booking(b1.id)
+
+        b2 = bookings_svc.create_booking(
+            BookingCreate(slot_id=slot.id, member_id=2, contact_name="李四")
+        )
+        assert store.time_slots[slot.id].status == "booked"
+
+        with pytest.raises(HTTPException) as exc_info:
+            bookings_svc.settle_booking(b1.id)
+        assert exc_info.value.status_code == 409
+
+        assert store.bookings[b1.id].status == "canceled"
+        assert store.bookings[b2.id].status == "pending"
+        assert store.time_slots[slot.id].status == "booked"
+
 
 class TestCancelRelease:
 
@@ -298,4 +334,41 @@ class TestCancelRelease:
 
         bookings_svc.settle_booking(b2.id)
         assert store.bookings[b2.id].status == "paid"
+        assert store.time_slots[slot.id].status == "booked"
+
+    def test_double_cancel_rejected(self, store):
+        slot = _first_available_slot(store)
+        booking = bookings_svc.create_booking(
+            BookingCreate(slot_id=slot.id, member_id=1, contact_name="张三")
+        )
+        bookings_svc.cancel_booking(booking.id)
+        assert store.bookings[booking.id].status == "canceled"
+        assert store.time_slots[slot.id].status == "available"
+
+        with pytest.raises(HTTPException) as exc_info:
+            bookings_svc.cancel_booking(booking.id)
+        assert exc_info.value.status_code == 409
+
+        assert store.bookings[booking.id].status == "canceled"
+        assert store.time_slots[slot.id].status == "available"
+
+    def test_cancel_after_rebook_protects_new_booking_slot(self, store):
+        slot = _first_available_slot(store)
+        b1 = bookings_svc.create_booking(
+            BookingCreate(slot_id=slot.id, member_id=1, contact_name="张三")
+        )
+        bookings_svc.cancel_booking(b1.id)
+
+        b2 = bookings_svc.create_booking(
+            BookingCreate(slot_id=slot.id, member_id=2, contact_name="李四")
+        )
+        assert store.time_slots[slot.id].status == "booked"
+        assert store.bookings[b2.id].status == "pending"
+
+        with pytest.raises(HTTPException) as exc_info:
+            bookings_svc.cancel_booking(b1.id)
+        assert exc_info.value.status_code == 409
+
+        assert store.bookings[b1.id].status == "canceled"
+        assert store.bookings[b2.id].status == "pending"
         assert store.time_slots[slot.id].status == "booked"
